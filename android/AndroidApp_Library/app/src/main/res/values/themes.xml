@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SmartLibraryEditorial" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/noir_bg</item>
+        <item name="colorPrimary">@color/accent_ivory</item>
+        <item name="colorPrimaryVariant">@color/accent_steel</item>
+        <item name="colorOnPrimary">@color/text_on_accent</item>
+        <item name="android:statusBarColor">@color/noir_bg</item>
+        <item name="android:navigationBarColor">@color/noir_bg</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+</resources>

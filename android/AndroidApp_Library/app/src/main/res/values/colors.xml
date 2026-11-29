@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="noir_bg">#0E0E0E</color>
+    <color name="noir_surface">#161616</color>
+    <color name="noir_card">#1C1C1C</color>
+    <color name="noir_input">#141414</color>
+
+    <color name="accent_ivory">#EAE8E3</color>
+    <color name="accent_ivory_pressed">#D4D1C9</color>
+    <color name="accent_steel">#8C929B</color>
+    <color name="border_hairline">#2A2A2C</color>
+
+    <color name="text_primary">#F2F0EC</color>
+    <color name="text_secondary">#9E9D99</color>
+    <color name="text_on_accent">#0E0E0E</color>
+
+    <color name="status_available">#7FA88A</color>
+    <color name="status_loaned">#C27872</color>
+    <color name="status_reserved">#8C929B</color>
+</resources>

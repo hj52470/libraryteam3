@@ -1,0 +1,31 @@
+-- 직접 연결한 계정별로 해당 부분만 선택 실행. 전체 실행 금지.
+-- 실패해야 하는 명령은 1142/1370 등 접근 거부를 기대하며 각각 별도 실행.
+-- 사전 조건: 16,17 완료, demo 데이터 02번 입력 시 ID 1,2 사용 가능.
+-- A. library_auth 연결: 성공
+SELECT CURRENT_USER(), CURRENT_ROLE();
+CALL library_db.sp_member_check_login_id('user01');
+-- 실패(일부러 주석 처리):
+-- CALL library_db.sp_admin_dashboard(1);
+-- SELECT * FROM library_db.`MEMBER`;
+-- B. library_app 연결: 성공 (샘플 회원 ID는 demo 기준)
+-- SELECT CURRENT_USER(), CURRENT_ROLE();
+-- CALL library_db.sp_book_search(NULL,NULL,NULL);
+-- CALL library_db.sp_member_profile(2);
+-- CALL library_db.sp_member_loan_history(2,'ALL');
+-- CALL library_db.sp_member_reservation_history(2,'ALL');
+-- B. 실패해야 함:
+-- CALL library_db.sp_member_login_lookup('user01');
+-- CALL library_db.sp_admin_dashboard(1);
+-- SELECT * FROM library_db.`MEMBER`;
+-- SELECT * FROM library_db.v_loan_history;
+-- UPDATE library_db.`BOOK_COPY` SET status='AVAILABLE' WHERE 1=0;
+-- C. library_admin 연결: 성공
+-- SELECT CURRENT_USER(), CURRENT_ROLE();
+-- CALL library_db.sp_admin_dashboard(1);
+-- CALL library_db.sp_admin_assignable_copies(1,NULL);
+-- C. 실패해야 함 (일반 사용자 ID 전달 시 ADMIN_REQUIRED):
+-- CALL library_db.sp_admin_dashboard(2);
+-- CALL library_db.sp_member_login_lookup('user01');
+-- SELECT * FROM library_db.`MEMBER`;
+-- DELETE FROM library_db.`LOAN` WHERE 1=0;
+-- 이 검증은 DB 권한만 검증하며 서버의 인증/인가 테스트를 대체하지 않는다.

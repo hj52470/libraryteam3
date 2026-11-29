@@ -1,0 +1,92 @@
+-- 실습 DB / 단독 접속에서만 실행. 독립 트랜잭션 프로시저를 연결하여 검증.
+-- 테스트 중 연결 강제 종료 시 s6_ UUID 접두어의 테스트 데이터가 남을 수 있음.
+USE library_db;
+SET NAMES utf8mb4;
+SET autocommit=1;
+SET @stage6_pass=0;
+DROP PROCEDURE IF EXISTS sp_stage6_test;
+DELIMITER $$
+CREATE PROCEDURE sp_stage6_test()
+BEGIN
+ DECLARE v_tag VARCHAR(40);
+ DECLARE v_admin INT DEFAULT NULL;
+ DECLARE v_a INT DEFAULT NULL;
+ DECLARE v_b INT DEFAULT NULL;
+ DECLARE v_book INT DEFAULT NULL;
+ DECLARE v_copy INT DEFAULT NULL;
+ DECLARE v_l1 INT DEFAULT NULL;
+ DECLARE v_l2 INT DEFAULT NULL;
+ DECLARE v_r INT DEFAULT NULL;
+ DECLARE v_m BIGINT; DECLARE v_books BIGINT; DECLARE v_c BIGINT; DECLARE v_l BIGINT; DECLARE v_res BIGINT;
+ DECLARE EXIT HANDLER FOR SQLEXCEPTION
+ BEGIN
+   ROLLBACK;
+   START TRANSACTION;
+   DELETE FROM `RESERVATION` WHERE book_id=v_book;
+   DELETE FROM `LOAN` WHERE copy_id=v_copy;
+   DELETE FROM `BOOK_COPY` WHERE book_id=v_book;
+   DELETE FROM `BOOK` WHERE book_id=v_book;
+   DELETE FROM `MEMBER` WHERE member_id IN (v_admin,v_a,v_b);
+   COMMIT;
+   RESIGNAL;
+ END;
+ SELECT COUNT(*) INTO v_m FROM `MEMBER`;
+ SELECT COUNT(*) INTO v_books FROM `BOOK`;
+ SELECT COUNT(*) INTO v_c FROM `BOOK_COPY`;
+ SELECT COUNT(*) INTO v_l FROM `LOAN`;
+ SELECT COUNT(*) INTO v_res FROM `RESERVATION`;
+ SET v_tag=CONCAT('s6_',REPLACE(UUID(),'-',''));
+ START TRANSACTION;
+ INSERT INTO `MEMBER`(login_id,password,name,join_date,role) VALUES(CONCAT(v_tag,'_admin'),'TEST_ONLY','Stage6 test',CURDATE(),'ADMIN');
+ SET v_admin=LAST_INSERT_ID();
+ CALL sp_member_register(CONCAT(v_tag,'_a'),'TEST_ONLY','Stage6 test',v_a);
+ CALL sp_member_register(CONCAT(v_tag,'_b'),'TEST_ONLY','Stage6 test',v_b);
+ CALL sp_admin_add_book(v_admin,v_tag,'Stage6 test',NULL,'Stage6 test',v_book);
+ CALL sp_admin_add_copy(v_admin,v_book,v_copy);
+ COMMIT;
+ IF NOT EXISTS(SELECT 1 FROM v_book_stock WHERE book_id=v_book AND available_count=1) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_01_STOCK'; END IF;
+ SELECT '01 member registration and stock' AS test_case,'PASS' AS result;
+ CALL sp_member_profile(v_a);
+ CALL sp_book_search(v_tag,NULL,v_book);
+ CALL sp_book_copies(v_book);
+ SELECT '02 read entrypoints' AS test_case,'PASS' AS result;
+ CALL sp_loan_checkout(v_a,v_copy,v_l1);
+ IF NOT EXISTS(SELECT 1 FROM v_active_loans WHERE loan_id=v_l1 AND DATEDIFF(due_date,loan_date)=7) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_03_CHECKOUT'; END IF;
+ SELECT '03 checkout' AS test_case,'PASS' AS result;
+ CALL sp_reservation_request(v_b,v_book,v_r);
+ IF NOT EXISTS(SELECT 1 FROM v_pending_reservations WHERE reservation_id=v_r) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_04_RESERVE'; END IF;
+ SELECT '04 reserve' AS test_case,'PASS' AS result;
+ CALL sp_loan_extend(v_a,v_l1);
+ IF NOT EXISTS(SELECT 1 FROM v_active_loans WHERE loan_id=v_l1 AND extend_count=1 AND DATEDIFF(due_date,loan_date)=14) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_05_EXTEND'; END IF;
+ SELECT '05 extend' AS test_case,'PASS' AS result;
+ CALL sp_loan_return(v_a,v_l1);
+ IF NOT EXISTS(SELECT 1 FROM v_assignable_copies WHERE copy_id=v_copy) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_06_HOLD'; END IF;
+ CALL sp_admin_assignable_copies(v_admin,v_book);
+ SELECT '06 return and hold' AS test_case,'PASS' AS result;
+ CALL sp_admin_assign_reservation(v_admin,v_r,v_copy);
+ IF NOT EXISTS(SELECT 1 FROM v_active_reservations WHERE reservation_id=v_r AND reservation_state='ASSIGNED' AND assigned_copy_id=v_copy) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_07_ASSIGN'; END IF;
+ SELECT '07 assign' AS test_case,'PASS' AS result;
+ CALL sp_loan_checkout(v_b,v_copy,v_l2);
+ IF NOT EXISTS(SELECT 1 FROM v_reservation_history WHERE reservation_id=v_r AND status='COMPLETED') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_08_COMPLETE'; END IF;
+ SELECT '08 reserved checkout' AS test_case,'PASS' AS result;
+ CALL sp_loan_return(v_b,v_l2);
+ IF NOT EXISTS(SELECT 1 FROM v_admin_book_stats WHERE book_id=v_book AND total_loans=2 AND returned_loans=2 AND completed_reservations=1 AND available_count=1) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_09_STATISTICS'; END IF;
+ CALL sp_member_loan_history(v_b,'ALL');
+ CALL sp_member_reservation_history(v_b,'ALL');
+ CALL sp_admin_dashboard(v_admin);
+ SELECT '09 statistics and history' AS test_case,'PASS' AS result;
+ START TRANSACTION;
+ DELETE FROM `RESERVATION` WHERE book_id=v_book;
+ DELETE FROM `LOAN` WHERE copy_id=v_copy;
+ DELETE FROM `BOOK_COPY` WHERE book_id=v_book;
+ DELETE FROM `BOOK` WHERE book_id=v_book;
+ DELETE FROM `MEMBER` WHERE member_id IN (v_admin,v_a,v_b);
+ COMMIT;
+ IF (SELECT COUNT(*) FROM `MEMBER`)<>v_m OR (SELECT COUNT(*) FROM `BOOK`)<>v_books OR (SELECT COUNT(*) FROM `BOOK_COPY`)<>v_c OR (SELECT COUNT(*) FROM `LOAN`)<>v_l OR (SELECT COUNT(*) FROM `RESERVATION`)<>v_res THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S6_10_CLEANUP'; END IF;
+ SELECT '10 cleanup row counts' AS test_case,'PASS' AS result;
+ SET @stage6_pass=1;
+END$$
+DELIMITER ;
+CALL sp_stage6_test();
+DROP PROCEDURE IF EXISTS sp_stage6_test;
+SELECT IF(@stage6_pass=1,'STAGE6_ALL_10_TESTS_PASSED','STAGE6_VERIFICATION_FAILED') AS verification_result;
